@@ -13,6 +13,9 @@ module.exports = function (RED) {
     let msgPayloadOnly = config.msgPayloadOnly;
     if (msgPayloadOnly === undefined) msgPayloadOnly = false;
 
+    let skipReqRes = config.skipReqRes;
+    if (skipReqRes === undefined) skipReqRes = true;
+
     let showInputCounter = config.showInputCounter;
     if (showInputCounter === undefined) showInputCounter = true;
 
@@ -23,10 +26,17 @@ module.exports = function (RED) {
     let task = null;
 
     if (showInputCounter && resetCounter) {
-      task = scheduleTask(cronExpression, () => {
-        data.set("countIN", 0);
-        node.status({ fill: "yellow", shape: "dot", text: 0 });
-      });
+      try {
+        task = scheduleTask(cronExpression, () => {
+          data.set("countIN", 0);
+          node.status({ fill: "yellow", shape: "dot", text: 0 });
+        });
+      } catch (err) {
+        // An invalid schedule must not stop the node from being created
+        node.warn(
+          "Counter reset ignored: select a valid time and at least one day",
+        );
+      }
     }
 
     data.set("redMSG", {});
@@ -50,7 +60,7 @@ module.exports = function (RED) {
           if ("setCounter" in resendOptions) {
             const newCounter = Math.max(
               parseInt(resendOptions.setCounter, 10) || 0,
-              0
+              0,
             );
             data.set("countIN", newCounter);
             node.status({ fill: "yellow", shape: "dot", text: newCounter });
@@ -82,7 +92,7 @@ module.exports = function (RED) {
               send(
                 RED.util.cloneMessage({
                   [resendOptions.resend]: savedMsg[resendOptions.resend],
-                })
+                }),
               );
             } else {
               node.status({
@@ -91,7 +101,7 @@ module.exports = function (RED) {
                 text: "Invalid Resend Key",
               });
               return done(
-                `Requested key '${resendOptions.resend}' does not exist in saved message`
+                `Requested key '${resendOptions.resend}' does not exist in saved message`,
               );
             }
             return done();
@@ -127,12 +137,13 @@ module.exports = function (RED) {
         node.status({ fill: "green", shape: "dot", text: "Resend Last" });
       } else {
         // Storing new message
-        data.set(
-          "redMSG",
-          msgPayloadOnly
-            ? { payload: RED.util.cloneMessage(msg.payload) }
-            : RED.util.cloneMessage(msg)
-        );
+        let toStore = msg;
+        if (msgPayloadOnly) toStore = { payload: msg.payload };
+        else if (skipReqRes) {
+          const { req, res, ...rest } = msg;
+          toStore = rest;
+        }
+        data.set("redMSG", RED.util.cloneMessage(toStore));
 
         counter++;
         data.set("countIN", counter);
@@ -165,6 +176,6 @@ module.exports = function (RED) {
       // urlencoded bodies on admin routes
       node.receive({ __user_inject_props__: "injectxyz_flag" });
       res.sendStatus(200);
-    }
+    },
   );
 };

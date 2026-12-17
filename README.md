@@ -11,6 +11,8 @@ It is useful for testing and debugging a flow without waiting for the original s
 
 > **Note:** Node-RED **5.0.11 or later**, and **4.1.19 or later** in the 4.x series, need version **1.3.0** or later of this node. With version 1.2.0, the button sends an empty message and overwrites the stored one.
 
+> **Breaking change in 2.0.0:** resent messages no longer contain `msg.req` and `msg.res`, also for nodes already in your flows. See [Upgrading to 2.0.0](#upgrading-to-200).
+
 ## Installation
 
 From the Node-RED editor:
@@ -26,6 +28,25 @@ npm install node-red-contrib-resend-last-msg
 ```
 
 Restart Node-RED after installing with npm.
+
+## Upgrading to 2.0.0
+
+Before 2.0.0, a message received from an **http in** node was stored and resent together with `msg.req` and `msg.res`. From 2.0.0, these two properties are left out of the stored message by default, also for nodes already in your flows.
+
+**You are affected if** a node placed after **resend last** reads `msg.req` or `msg.res` from a resent message, for example `msg.req.query`, `msg.req.params` or `msg.req.headers`. These reads now fail with an error such as `Cannot read properties of undefined`.
+
+**You are not affected if** your messages do not come from an **http in** node, or if you only use `msg.payload` and other properties. New messages still pass through complete, with `msg.req` and `msg.res`.
+
+**What to do**, if you are affected, choose one:
+
+- Copy the values you need into other properties before the **resend last** node. This is the recommended way:
+
+  ```js
+  msg.query = msg.req.query;
+  return msg;
+  ```
+
+- Or restore the previous behavior: open the node, turn off **Don't store msg.req and msg.res** and deploy.
 
 ## Usage
 
@@ -47,8 +68,15 @@ Good to know:
 | Option | Default | Description |
 | --- | --- | --- |
 | **Resend only msg.payload** | Off | Stores only `msg.payload`, so only the payload can be resent. New messages still pass through complete. |
+| **Don't store msg.req and msg.res** | On | Leaves `msg.req` and `msg.res` out of the stored message. New messages still pass through complete. |
 | **Show Input Counter** | On | Shows the number of received messages in the node status. |
-| **Reset counter at a specific time** | Off | Resets the counter to `0` at the chosen time, on the chosen days of the week. Available only when the counter is shown. |
+| **Reset counter at a specific time** | Off | Resets the counter to `0` at the chosen time, on the chosen days of the week. Select at least one day, otherwise the counter is not reset. Available only when the counter is shown. |
+
+### Messages from an http in node
+
+A request can be answered only once. By default, the node leaves `msg.req` and `msg.res` out of the stored message, so it does not keep the request and its connection in memory.
+
+If a resent message reaches an **http response** node, that node shows a "No response object" warning. To avoid it, place the **resend last** node on a branch that does not lead to the **http response** node.
 
 ## Control messages
 
@@ -124,6 +152,11 @@ An example covering all the control messages is included with the node. In the N
 You can also import the file directly: [examples/ResendLastMsg.json](examples/ResendLastMsg.json).
 
 ## Changelog
+
+### 2.0.0
+
+- **Breaking change:** `msg.req` and `msg.res` are no longer stored or resent by default, also for existing nodes. To restore the previous behavior, turn off the new **Don't store msg.req and msg.res** option. See [Upgrading to 2.0.0](#upgrading-to-200).
+- Fixed the node not starting, and the flow stopping at it, when the counter reset was enabled with no day selected or an invalid time. The reset is now ignored with a warning.
 
 ### 1.3.0
 
