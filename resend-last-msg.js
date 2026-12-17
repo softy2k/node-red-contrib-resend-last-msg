@@ -32,7 +32,7 @@ module.exports = function (RED) {
     data.set("redMSG", {});
     data.set("countIN", 0);
 
-    node.on("input", function (msg) {
+    node.on("input", function (msg, send, done) {
       let origine = "";
 
       if (msg.__user_inject_props__ === "injectxyz_flag") {
@@ -54,7 +54,7 @@ module.exports = function (RED) {
             );
             data.set("countIN", newCounter);
             node.status({ fill: "yellow", shape: "dot", text: newCounter });
-            if (resendKeys === 1) return; // Exit if this was the only option
+            if (resendKeys === 1) return done(); // Exit if this was the only option
           }
 
           const savedMsg = data.get("redMSG");
@@ -67,64 +67,63 @@ module.exports = function (RED) {
                 shape: "dot",
                 text: "Nothing to resend",
               });
-              node.error("Nothing to resend", msg);
-              return;
+              return done("Nothing to resend");
             }
 
             if (resendOptions.resend === true) {
               node.status({ fill: "green", shape: "dot", text: "Resend All" });
-              node.send(RED.util.cloneMessage(savedMsg));
+              send(RED.util.cloneMessage(savedMsg));
             } else if (resendOptions.resend in savedMsg) {
               node.status({
                 fill: "blue",
                 shape: "dot",
                 text: `Resend ${resendOptions.resend}`,
               });
-              node.send({
-                [resendOptions.resend]: savedMsg[resendOptions.resend],
-              });
+              send(
+                RED.util.cloneMessage({
+                  [resendOptions.resend]: savedMsg[resendOptions.resend],
+                })
+              );
             } else {
               node.status({
                 fill: "yellow",
                 shape: "dot",
                 text: "Invalid Resend Key",
               });
-              node.error(
-                `Requested key '${resendOptions.resend}' does not exist in saved message`,
-                msg
+              return done(
+                `Requested key '${resendOptions.resend}' does not exist in saved message`
               );
             }
-            return;
+            return done();
           }
 
           if (resendOptions.reset) {
             data.set("redMSG", undefined);
             data.set("countIN", 0);
             node.status({ fill: "red", shape: "dot", text: "Reset Msg" });
-            return;
+            return done();
           }
 
           node.status({ fill: "yellow", shape: "dot", text: "Nothing to do" });
-          return;
+          return done();
         } else {
           node.status({
             fill: "yellow",
             shape: "dot",
             text: "Empty config msg",
           });
-          node.error(`msg._ResendLastMsg is empty`);
-          return;
+          return done("msg._ResendLastMsg is empty");
         }
       }
 
       if (origine === "internal" && Object.keys(msg).length === 1) {
-        if (counter === 0) {
+        const savedMsg = data.get("redMSG");
+        if (Object.keys(savedMsg || {}).length === 0) {
           node.status({ fill: "red", shape: "dot", text: "Nothing to resend" });
-          node.error("Nothing to resend", msg);
-          return;
+          return done("Nothing to resend");
         }
 
-        msg = RED.util.cloneMessage(data.get("redMSG")); // Restoring Previous Message
+        msg = RED.util.cloneMessage(savedMsg); // Restoring Previous Message
         node.status({ fill: "green", shape: "dot", text: "Resend Last" });
       } else {
         // Storing new message
@@ -143,14 +142,14 @@ module.exports = function (RED) {
         else node.status({ fill: "", shape: "", text: "" });
       }
 
-      node.send(msg); // Sending Message
+      send(msg); // Sending Message
+      done();
     });
 
     node.on("close", function () {
       node.status({ fill: "", shape: "", text: "" });
 
-      task.stop();
-      done();
+      if (task) task.stop();
     });
   }
 
@@ -161,7 +160,10 @@ module.exports = function (RED) {
     RED.auth.needsPermission("injectResendLastMsg.write"),
     function (req, res) {
       const node = RED.nodes.getNode(req.params.id);
-      node.receive(req.body);
+      if (!node) return res.sendStatus(404);
+      // Do not rely on req.body: recent Node-RED versions no longer parse
+      // urlencoded bodies on admin routes
+      node.receive({ __user_inject_props__: "injectxyz_flag" });
       res.sendStatus(200);
     }
   );

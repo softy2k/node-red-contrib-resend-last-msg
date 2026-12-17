@@ -1,102 +1,149 @@
-## node-red-contrib-resend-last-msg
+# node-red-contrib-resend-last-msg
 
-A lightweight Node-RED node that allows you to resend the last received message by pressing a simple button. The node can also be controlled via an incoming message using ```msg._ResendLastMsg```
+A lightweight [Node-RED](https://nodered.org/) node that stores the last message it received and sends it again when you press its button or when it receives a control message.
 
+It is useful for testing and debugging a flow without waiting for the original source to send new data.
+
+## Requirements
+
+- Node-RED 2.0.0 or later
+- Node.js 12 or later
+
+> **Note:** Node-RED **5.0.11 or later**, and **4.1.19 or later** in the 4.x series, need version **1.3.0** or later of this node. With version 1.2.0, the button sends an empty message and overwrites the stored one.
 
 ## Installation
 
-You can install this node using the Node-RED palette manager:
+From the Node-RED editor:
 
-1. Open Node-RED
-2. Navigate to **Manage Palette > Install**
-3. Search for `node-red-contrib-resend-last-msg` and install it
+1. Open the menu and select **Manage palette**.
+2. Go to the **Install** tab.
+3. Search for `node-red-contrib-resend-last-msg` and click **Install**.
 
-Alternatively, install it manually using npm:
+Or with npm, from your Node-RED user directory (usually `~/.node-red`):
 
 ```sh
 npm install node-red-contrib-resend-last-msg
 ```
 
-Run this command in your Node-RED user directory (typically `~/.node-red`).
+Restart Node-RED after installing with npm.
 
 ## Usage
 
-When this node receives a `msg` via input, it will:
-- Pass it through to the output
-- Store the message using a deep clone
+Place the **resend last** node on any wire in your flow. Each time it receives a message, it:
 
-The node will resend the last received message when the button is pressed.
+1. stores a copy of the message, replacing the previous one;
+2. increases the message counter;
+3. passes the message on to its output.
 
-### Options:
-- **Resend only `msg.payload`** (optional)
-- **Message Counter**: The node counts received messages, and the counter can reset automatically based on configured time and days of the week.
+Press the node's button to send the stored message again. Resending does not change the counter.
 
+Good to know:
 
-### Node Control (Version >= 1.1.0)
-The node can also be controlled via an incoming message using `msg._ResendLastMsg`. This control property is not forwarded by the Resend Node.
+- The stored message and the counter are kept in memory only. They are lost when Node-RED restarts or when the node is redeployed.
+- The button is disabled while the node has undeployed changes.
 
+## Options
 
-### 1. Resend Last Message
+| Option | Default | Description |
+| --- | --- | --- |
+| **Resend only msg.payload** | Off | Stores only `msg.payload`, so only the payload can be resent. New messages still pass through complete. |
+| **Show Input Counter** | On | Shows the number of received messages in the node status. |
+| **Reset counter at a specific time** | Off | Resets the counter to `0` at the chosen time, on the chosen days of the week. Available only when the counter is shown. |
 
-Resend the entire message:
-```json
-msg._ResendLastMsg = {
-    "resend": true
-}
+## Control messages
+
+You can also control the node by sending it a message with the `msg._ResendLastMsg` property. Control messages are not stored, counted or passed on to the output.
+
+| Property | Value | Effect |
+| --- | --- | --- |
+| `resend` | `true` | Sends the whole stored message. |
+| `resend` | Property name | Sends a new message containing only that property. |
+| `reset` | `true` | Deletes the stored message and sets the counter to `0`. |
+| `setCounter` | Number | Sets the counter. Negative or invalid values set it to `0`. |
+
+The examples below are for a **function** node wired to the input of the **resend last** node.
+
+### Resend the whole message
+
+```js
+msg._ResendLastMsg = { resend: true };
+return msg;
 ```
+
+### Resend a single property
 
 Resend only `msg.payload`:
-```json
-msg._ResendLastMsg = {
-    "resend": "payload"
-}
+
+```js
+msg._ResendLastMsg = { resend: "payload" };
+return msg;
 ```
 
-Resend a specific property, e.g., `msg.otherMsg`:
-```json
-msg._ResendLastMsg = {
-    "resend": "otherMsg"
-}
+Any other property works the same way, for example `msg.otherMsg`:
+
+```js
+msg._ResendLastMsg = { resend: "otherMsg" };
+return msg;
 ```
 
-### 2. Reset Stored Message
+### Delete the stored message
 
-Resets the stored message and counter:
-```json
-msg._ResendLastMsg = {
-    "reset": true
-}
+```js
+msg._ResendLastMsg = { reset: true };
+return msg;
 ```
 
-### 3. Set Counter
+### Set the counter
 
-Sets the message counter to a specific number:
-```json
-msg._ResendLastMsg = {
-    "setCounter": 10
-}
+```js
+msg._ResendLastMsg = { setCounter: 10 };
+return msg;
 ```
 
-- The `setCounter` option can be used together with other control options.
-- It accepts only positive numbers; otherwise, it defaults to `0`.
+`setCounter` can be combined with `resend`:
 
-
-## Examples
-Examples are provided using the default node-red way, i.e. use ```import``` in the editor menu and look for examples in the ```node-red-contrib-resend-last-msg``` package
-
-
-## Usage Examples
-The examples are available in the *examples* folder. You can import it directly from Node-RED.
-
-
-## Example Flow
-
-```json
-[{"id":"8fba11ffe589acaf","type":"debug","z":"4ba6e23a9c2f889b","name":"Output","active":true,"tosidebar":true,"console":false,"tostatus":false,"complete":"true","targetType":"full","statusVal":"","statusType":"auto","x":700,"y":1200,"wires":[]},{"id":"56900aa1d07a63cd","type":"inject","z":"4ba6e23a9c2f889b","name":"Generate Multiple Msg","props":[{"p":"payload"},{"p":"otherMsg","v":"Other message","vt":"str"},{"p":"someNumber","v":"123","vt":"num"}],"repeat":"","crontab":"","once":false,"onceDelay":0.1,"topic":"","payload":"","payloadType":"date","x":240,"y":1080,"wires":[["f212fd37654926cc"]]},{"id":"f212fd37654926cc","type":"resend last","z":"4ba6e23a9c2f889b","name":"","msgPayloadOnly":false,"showInputCounter":true,"resetCounter":false,"repeat":"","crontab":"00 00 * * *","x":545,"y":1200,"wires":[["8fba11ffe589acaf"]],"l":false},{"id":"f20de8b47f441836","type":"inject","z":"4ba6e23a9c2f889b","name":"Send","props":[],"repeat":"","crontab":"","once":false,"onceDelay":0.1,"topic":"","x":150,"y":1200,"wires":[["fbe4bbb65988e829"]]},{"id":"fbe4bbb65988e829","type":"function","z":"4ba6e23a9c2f889b","name":"Resend All","func":"msg._ResendLastMsg = {\n    resend: true,   // will resend entire msg\n}\n\n\n\nreturn msg;","outputs":1,"timeout":0,"noerr":0,"initialize":"","finalize":"","libs":[],"x":290,"y":1200,"wires":[["f212fd37654926cc"]]},{"id":"e4e55ce091a87ee4","type":"inject","z":"4ba6e23a9c2f889b","name":"Send","props":[],"repeat":"","crontab":"","once":false,"onceDelay":0.1,"topic":"","x":150,"y":1380,"wires":[["bbc7a8acb76a69e4"]]},{"id":"bbc7a8acb76a69e4","type":"function","z":"4ba6e23a9c2f889b","name":"Reset Msg","func":"msg._ResendLastMsg = {\n    reset: true, // reset (delete) entire stored msg and set counter to 0\n}\n\n\n\nreturn msg;","outputs":1,"timeout":0,"noerr":0,"initialize":"","finalize":"","libs":[],"x":290,"y":1380,"wires":[["f212fd37654926cc"]]},{"id":"c3cf1e27e9304a28","type":"inject","z":"4ba6e23a9c2f889b","name":"Generate Payload Only","props":[{"p":"payload"}],"repeat":"","crontab":"","once":false,"onceDelay":0.1,"topic":"","payload":"","payloadType":"date","x":240,"y":1120,"wires":[["f212fd37654926cc"]]},{"id":"33de9c16e24f8a1c","type":"inject","z":"4ba6e23a9c2f889b","name":"Send","props":[],"repeat":"","crontab":"","once":false,"onceDelay":0.1,"topic":"","x":150,"y":1280,"wires":[["6407db61b7b27616"]]},{"id":"6407db61b7b27616","type":"function","z":"4ba6e23a9c2f889b","name":"otherMsg Only","func":"msg._ResendLastMsg = {\n    resend: 'otherMsg', // will resend only msg.otherMsg\n}\n\n\n\nreturn msg;","outputs":1,"timeout":0,"noerr":0,"initialize":"","finalize":"","libs":[],"x":300,"y":1280,"wires":[["f212fd37654926cc"]]},{"id":"2ec40bfbe5d41840","type":"inject","z":"4ba6e23a9c2f889b","name":"Send","props":[],"repeat":"","crontab":"","once":false,"onceDelay":0.1,"topic":"","x":150,"y":1460,"wires":[["77019a09790b2c04"]]},{"id":"77019a09790b2c04","type":"function","z":"4ba6e23a9c2f889b","name":"Combined Options","func":"msg._ResendLastMsg = {\n    resend: true,\n    setCounter: 20,   \n}\n\n\n\nreturn msg;","outputs":1,"timeout":0,"noerr":0,"initialize":"","finalize":"","libs":[],"x":310,"y":1460,"wires":[["f212fd37654926cc"]]},{"id":"6f89ef4930c39348","type":"inject","z":"4ba6e23a9c2f889b","name":"Send","props":[],"repeat":"","crontab":"","once":false,"onceDelay":0.1,"topic":"","x":150,"y":1520,"wires":[["1b762a0c92fe5231"]]},{"id":"1b762a0c92fe5231","type":"function","z":"4ba6e23a9c2f889b","name":"Invalid Msg","func":"msg._ResendLastMsg = {} // invalid config message (must have at least one key)\n\nreturn msg;","outputs":1,"timeout":0,"noerr":0,"initialize":"","finalize":"","libs":[],"x":290,"y":1520,"wires":[["f212fd37654926cc"]]},{"id":"1caf71f8cc8dcd45","type":"inject","z":"4ba6e23a9c2f889b","name":"Send","props":[],"repeat":"","crontab":"","once":false,"onceDelay":0.1,"topic":"","x":150,"y":1240,"wires":[["d6a12d45572735f6"]]},{"id":"d6a12d45572735f6","type":"function","z":"4ba6e23a9c2f889b","name":"Payload Only","func":"msg._ResendLastMsg = {\n    resend: 'payload',  // will resend only msg.payload\n}\n\n\n\nreturn msg;","outputs":1,"timeout":0,"noerr":0,"initialize":"","finalize":"","libs":[],"x":290,"y":1240,"wires":[["f212fd37654926cc"]]},{"id":"ffc2c14fd266379d","type":"function","z":"4ba6e23a9c2f889b","name":"Set Counter","func":"msg._ResendLastMsg = {\n    setCounter: 10,\n}\n\n\n\nreturn msg;","outputs":1,"timeout":0,"noerr":0,"initialize":"","finalize":"","libs":[],"x":290,"y":1420,"wires":[["f212fd37654926cc"]]},{"id":"a411696ba0fe85fa","type":"inject","z":"4ba6e23a9c2f889b","name":"Send","props":[],"repeat":"","crontab":"","once":false,"onceDelay":0.1,"topic":"","x":150,"y":1320,"wires":[["1cdf57a6e9421246"]]},{"id":"1cdf57a6e9421246","type":"function","z":"4ba6e23a9c2f889b","name":"Invalid Key","func":"msg._ResendLastMsg = {\n    resend: 'abcd',  // msg.abcd does not exist and will trigger an error\n}\n\n\n\nreturn msg;","outputs":1,"timeout":0,"noerr":0,"initialize":"","finalize":"","libs":[],"x":290,"y":1320,"wires":[["f212fd37654926cc"]]},{"id":"b8fda9f8df9c403b","type":"inject","z":"4ba6e23a9c2f889b","name":"Send","props":[],"repeat":"","crontab":"","once":false,"onceDelay":0.1,"topic":"","x":150,"y":1420,"wires":[["ffc2c14fd266379d"]]}]
+```js
+msg._ResendLastMsg = { resend: true, setCounter: 20 };
+return msg;
 ```
+
+### Errors
+
+The node reports an error, which a **catch** node can handle, when:
+
+- there is nothing to resend;
+- the requested property does not exist in the stored message;
+- `msg._ResendLastMsg` is an empty object.
+
+When a message is handled without errors, a **complete** node can react to it.
+
+## Example flow
+
+An example covering all the control messages is included with the node. In the Node-RED editor, open the menu, select **Import > Examples** and choose **node-red-contrib-resend-last-msg**.
+
+You can also import the file directly: [examples/ResendLastMsg.json](examples/ResendLastMsg.json).
+
+## Changelog
+
+### 1.3.0
+
+- **Required for Node-RED 5.0.11 or later, and for 4.1.19 or later in the 4.x series.** These versions changed how the admin API reads requests, so the button sent an empty message instead of the stored one.
+- Fixed the button refusing to resend a stored message when the counter was `0`.
+- Fixed single-property resend, which sent the stored object itself, so later nodes could change the stored message.
+- Added support for the **complete** node.
+- An empty `msg._ResendLastMsg` object can now be handled by a **catch** node.
+- Fixed the error texts shown in the editor when the button fails.
+- Fixed a hidden error when the node was closed.
+
+### 1.2.0
+
+- The button uses its own admin endpoint.
+- Added an example flow.
+
+### 1.1.0
+
+- Added control through `msg._ResendLastMsg` (`resend`, `reset`, `setCounter`).
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE).
-
-[Node-RED]: https://nodered.org/
+Licensed under the [Apache License 2.0](LICENSE.md).
